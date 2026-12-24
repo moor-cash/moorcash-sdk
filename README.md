@@ -12,7 +12,8 @@ A private balance opened here is the same one the account has on moor.cash.
 npm install @moorcash/sdk viem
 ```
 
-Node 24 or later, or a current browser.
+Node 24 or later, or a current browser. Every kind of payment is tested in Node, Chromium, Firefox and WebKit, the engine
+of Safari.
 
 ## Read prices and the Pool
 
