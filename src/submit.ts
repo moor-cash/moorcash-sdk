@@ -32,6 +32,22 @@ export type Payer = WalletClient<Transport, Chain, Account>;
 const RECEIPT_MS = { sent: 120_000, unsure: 30_000 };
 
 /**
+ * The estimate and half as much again, or what the account can pay for. The Pool's tree and the pools a swap goes through
+ * change with every payment of others, so a transaction can need more gas when it lands than when it was estimated, and one
+ * that runs out fails. Gas that is not used is not paid for.
+ */
+async function gasWithRoom(
+  client: PublicClient,
+  address: Address,
+  { gas, maxFeePerGas, value }: { gas: bigint; maxFeePerGas: bigint; value: bigint },
+): Promise<bigint> {
+  const affordable = ((await client.getBalance({ address })) - value) / maxFeePerGas;
+  const wanted = (gas * 3n) / 2n;
+  if (affordable >= wanted) return wanted;
+  return affordable > gas ? affordable : gas;
+}
+
+/**
  * Signs first and sends second, so the hash is known before anything leaves this machine. A connection that drops while
  * sending then ends in a check of that hash, not in a second payment.
  */
@@ -42,8 +58,9 @@ export async function transact(
   onSent: () => void,
 ): Promise<Hex> {
   // Runs the call on the node to price it, so a refusal by the Pool shows here, before anything is sent.
-  const request = await payer.prepareTransactionRequest({ to, data, value });
-  const serializedTransaction = await payer.signTransaction(request as never);
+  const request = await payer.prepareTransactionRequest({ to, data, value, type: 'eip1559' });
+  const gas = await gasWithRoom(client, payer.account.address, { ...request, value });
+  const serializedTransaction = await payer.signTransaction({ ...request, gas } as never);
   const hash = keccak256(serializedTransaction);
   let sent = true;
   try {

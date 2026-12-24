@@ -8,18 +8,40 @@ const call = { to: `0x${'ab'.repeat(20)}`, data: '0x', value: 0n } as const;
 const dropped = () =>
   new HttpRequestError({ url: 'https://rpc.example', details: 'socket closed' });
 
+const signTransaction = vi.fn((_: { gas: bigint }) => Promise.resolve('0x1234'));
 const payer = {
-  prepareTransactionRequest: (request: unknown) => Promise.resolve(request),
-  signTransaction: () => Promise.resolve('0x1234'),
+  account: { address: `0x${'cd'.repeat(20)}` },
+  prepareTransactionRequest: (request: object) =>
+    Promise.resolve({ ...request, gas: 1_000n, maxFeePerGas: 2n }),
+  signTransaction,
 } as unknown as Payer;
 
-function network(send: () => Promise<unknown>, receipt: () => Promise<unknown>) {
-  const client = { sendRawTransaction: vi.fn(send), waitForTransactionReceipt: vi.fn(receipt) };
+function network(
+  send: () => Promise<unknown>,
+  receipt: () => Promise<unknown>,
+  balance = 1_000_000n,
+) {
+  const client = {
+    getBalance: () => Promise.resolve(balance),
+    sendRawTransaction: vi.fn(send),
+    waitForTransactionReceipt: vi.fn(receipt),
+  };
   return { client: client as unknown as PublicClient, ...client };
 }
 const quiet = () => undefined;
 
 describe('transact', () => {
+  it.each([
+    { balance: 10_000n, gas: 1_500n, why: 'half as much again as the estimate' },
+    { balance: 2_900n, gas: 1_200n, why: 'less when the account cannot pay for that' },
+    { balance: 1_000n, gas: 1_000n, why: 'the estimate when it cannot pay for more' },
+  ])('allows $why', async ({ balance, gas }) => {
+    const done = () => Promise.resolve({ status: 'success' });
+    const { client } = network(done, done, balance);
+    await transact(client, payer, { ...call, value: 500n }, quiet);
+    expect(signTransaction.mock.lastCall![0].gas).toBe(gas);
+  });
+
   it('finds a payment that got through although the answer was lost', async () => {
     const { client, sendRawTransaction } = network(
       () => Promise.reject(dropped()),
