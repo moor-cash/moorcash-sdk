@@ -6,3 +6,5 @@ dist/
 .env
 .env.*
 !.env.example
+prover/target/
+src/prover/wasm.ts

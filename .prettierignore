@@ -3,3 +3,5 @@ dist/
 .cache/
 pnpm-lock.yaml
 LICENSE
+prover/target/
+src/prover/wasm.ts

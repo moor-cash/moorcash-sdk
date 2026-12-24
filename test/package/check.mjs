@@ -10,6 +10,13 @@ const windows = process.platform === 'win32';
 const run = (command, args, cwd = folder) =>
   execFileSync(command, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'], shell: windows });
 
+function* installed(store) {
+  for (const entry of readdirSync(store, { recursive: true })) {
+    if (!/node_modules[\\/](@[^\\/]+[\\/])?[^\\/]+[\\/]package\.json$/.test(entry)) continue;
+    yield JSON.parse(readFileSync(join(store, entry), 'utf8'));
+  }
+}
+
 try {
   run('pnpm', ['exec', 'publint', '--strict'], root);
   run('pnpm', ['pack', '--pack-destination', folder], root);
@@ -47,10 +54,12 @@ try {
       ...['--module', module, '--moduleResolution', moduleResolution, 'use.ts', 'browser.ts'],
     ]);
   }
-  // Reading a balance must work without snarkjs, which only proving needs.
-  for (const name of readdirSync(join(folder, 'node_modules/.pnpm'))) {
-    if (!name.startsWith('snarkjs@')) continue;
-    rmSync(join(folder, 'node_modules/.pnpm', name), { recursive: true, force: true });
+  // Everything it brings along allows any use, as the package's own MIT licence does.
+  const strict = /GPL|AGPL|SSPL|BUSL/i;
+  const packages = [...installed(join(folder, 'node_modules/.pnpm'))];
+  if (!packages.some(({ name }) => name === '@noble/curves')) throw new Error('no licences found');
+  for (const { name, license } of packages) {
+    if (!license || strict.test(license)) throw new Error(`${name} is under ${license}`);
   }
   run('node', ['use.ts']);
   process.stdout.write('The packed package installs, type-checks and runs.\n');

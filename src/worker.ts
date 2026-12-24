@@ -1,3 +1,7 @@
-import { serveProver } from '@moor/shielded/proof-worker';
+import { serve, type Request } from './prover/serve';
 
-serveProver(globalThis);
+serve(
+  (reply) => globalThis.postMessage(reply),
+  (onRequest) =>
+    globalThis.addEventListener('message', (e: MessageEvent<Request>) => onRequest(e.data)),
+);

@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    name: Format, lint, typecheck, test, package
+    name: Format, lint, typecheck, test, prove, package
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,8 +27,12 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: cargo fmt --check && cargo clippy --release --locked --target wasm32-unknown-unknown -- -D warnings
+        working-directory: prover
+      - run: pnpm build:core
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:proof
       - run: pnpm test:package

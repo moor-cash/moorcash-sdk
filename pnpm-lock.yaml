@@ -23,9 +23,6 @@ importers:
       '@scure/base':
         specifier: ^1.2.6
         version: 1.2.6
-      snarkjs:
-        specifier: 0.7.6
-        version: 0.7.6
     devDependencies:
       '@moor/circuits':
         specifier: workspace:*

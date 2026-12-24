@@ -1,12 +1,19 @@
 import moor from '@moor/config/eslint';
 
 export default [
-  { ignores: ['interface/**', 'dist/**'] },
+  { ignores: ['interface/**', 'dist/**', '.cache/**', 'prover/target/**'] },
   ...moor,
   {
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: ['eslint.config.js', 'test/package/check.mjs'] },
+        projectService: {
+          allowDefaultProject: [
+            'eslint.config.js',
+            'test/package/check.mjs',
+            'prover/build.mjs',
+            'prover/notices.mjs',
+          ],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },

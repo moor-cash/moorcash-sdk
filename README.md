@@ -97,7 +97,7 @@ your logs.
 
 ## In a browser
 
-Proofs run in a worker. Make a file for it, `moor-worker.js`:
+Proofs run in workers, one for each core up to 8. Make a file for them, `moor-worker.js`:
 
 ```js
 import '@moorcash/sdk/worker';
@@ -107,13 +107,17 @@ import '@moorcash/sdk/worker';
 import { createMoor } from '@moorcash/sdk';
 import { browserProver, browserStorage } from '@moorcash/sdk/browser';
 
-const worker = new Worker(new URL('./moor-worker.js', import.meta.url), { type: 'module' });
+const prover = browserProver({
+  worker: () => new Worker(new URL('./moor-worker.js', import.meta.url), { type: 'module' }),
+});
 const balance = await createMoor().open({
   account,
-  prover: browserProver({ worker }),
+  prover,
   storage: browserStorage(),
 });
 ```
+
+The page needs no cross-origin isolation headers. A strict Content-Security-Policy has to allow `'wasm-unsafe-eval'`.
 
 ## Keys
 
@@ -142,15 +146,19 @@ privately, all you need from someone is their Moor address.
 ```sh
 git clone --recurse-submodules <this repository>
 pnpm install
+pnpm build:core    # compiles the prover; needs Rust through rustup
 pnpm test          # quick tests
+pnpm test:proof    # real proofs, checked by a verifier written on another library
 pnpm test:fork     # real proofs on a private copy of Robinhood Chain; needs Foundry and `pnpm exec playwright install chromium`
 pnpm test:package  # installs the packed package in an empty project
 ```
 
-Keys, scanning and proofs come from the web app's own packages, in `interface/` at a fixed commit. Change them there, then
-move the submodule.
+Keys and scanning come from the web app's own packages, in `interface/` at a fixed commit. Change them there, then move the
+submodule. The prover is in `prover/` (Rust) and `src/prover/`. After a change to its `Cargo.lock`, run
+`node prover/notices.mjs`.
 
 ## License
 
-GPL-3.0-only, like the web app and [snarkjs](https://github.com/iden3/snarkjs), which makes the proofs. A program you
-distribute with the SDK inside it has to be GPL-3.0 as well.
+[MIT](LICENSE). That covers the parts of Moor's web app in this package too: their owner licenses them under MIT here, while
+the web app's own repository stays under GPL-3.0. The Rust libraries inside the prover are listed with their notices in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

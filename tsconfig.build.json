@@ -7,8 +7,7 @@
     "paths": {
       "@moor/circuits": ["./interface/packages/circuits/src/index.ts"],
       "@moor/contracts": ["./interface/packages/contracts/src/index.ts"],
-      "@moor/shielded": ["./interface/packages/shielded/src/index.ts"],
-      "@moor/shielded/proof-worker": ["./interface/packages/shielded/src/proof-worker.ts"]
+      "@moor/shielded": ["./interface/packages/shielded/src/index.ts"]
     }
   },
   "include": ["src"]
