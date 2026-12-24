@@ -149,7 +149,8 @@ pnpm install
 pnpm build:core    # compiles the prover; needs Rust through rustup
 pnpm test          # quick tests
 pnpm test:proof    # real proofs, checked by a verifier written on another library
-pnpm test:fork     # real proofs on a private copy of Robinhood Chain; needs Foundry and `pnpm exec playwright install chromium`
+pnpm test:fork     # every kind of payment on a private copy of Robinhood Chain, in Node and three browsers;
+                   # needs Foundry and `pnpm exec playwright install`
 pnpm test:package  # installs the packed package in an empty project
 ```
 
