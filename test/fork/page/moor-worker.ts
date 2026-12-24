@@ -1,0 +1,1 @@
+import '@moorcash/sdk/worker';

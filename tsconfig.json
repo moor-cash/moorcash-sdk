@@ -1,0 +1,11 @@
+{
+  "extends": "@moor/config/tsconfig/library.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {
+      "@moorcash/sdk": ["./src/index.ts"],
+      "@moorcash/sdk/*": ["./src/*.ts"]
+    }
+  },
+  "include": ["src", "test", "examples", "*.ts"]
+}

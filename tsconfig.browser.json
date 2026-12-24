@@ -1,0 +1,6 @@
+// Everything but node.ts must run in a browser: checked here without Node's types, so a Node-only call fails.
+{
+  "extends": "@moor/config/tsconfig/library.json",
+  "include": ["src"],
+  "exclude": ["src/node.ts"]
+}

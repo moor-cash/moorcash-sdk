@@ -1,0 +1,15 @@
+// What tsdown writes the published types from. The web app's packages are named by path, because TypeScript writes no types
+// for what it finds through node_modules.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "stripInternal": true,
+    "paths": {
+      "@moor/circuits": ["./interface/packages/circuits/src/index.ts"],
+      "@moor/contracts": ["./interface/packages/contracts/src/index.ts"],
+      "@moor/shielded": ["./interface/packages/shielded/src/index.ts"],
+      "@moor/shielded/proof-worker": ["./interface/packages/shielded/src/proof-worker.ts"]
+    }
+  },
+  "include": ["src"]
+}

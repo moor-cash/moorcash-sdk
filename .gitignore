@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.cache/
+*.log
+*.tgz
+.env
+.env.*
+!.env.example
