@@ -19,9 +19,9 @@ import type { Reply } from './prover/serve';
 import { sqliteIndexedDB, type SqlValue } from './sqlite-idb';
 
 export interface NodeProverOptions {
-  /** A folder of yours for the two circuit files, 85 MB in all. They are downloaded into it once. */
+  /** A folder of yours for the two circuit files, 85 MB in all. They are downloaded into it once, 37 MB packed. */
   directory: string;
-  /** Where to download them from. Default: moor.cash. */
+  /** Where to download them from, cut and gzipped under the names moor.cash uses. Default: moor.cash. */
   url?: string;
   /** How many threads make a proof. Default: one per core, at most 8. */
   threads?: number;

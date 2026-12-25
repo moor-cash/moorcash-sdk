@@ -1,5 +1,11 @@
 import { moorPoolAbi, moorReserveAbi, moorSwapAbi } from '@moor/contracts';
-import { InsufficientFundsError, InvalidAddressError } from '@moor/shielded';
+import {
+  InsufficientFundsError,
+  InvalidAddressError,
+  ScanIntegrityError,
+  StaleStoreError,
+  StoreError,
+} from '@moor/shielded';
 import {
   BaseError,
   HttpRequestError,
@@ -176,6 +182,11 @@ export function asMoorError(e: unknown, settling: () => boolean): MoorError {
   }
   if (e instanceof BaseError) {
     return new MoorError('refused', 'The network refused it. Nothing was sent.', { cause: e });
+  }
+  if (e instanceof ScanIntegrityError || e instanceof StaleStoreError || e instanceof StoreError) {
+    return new MoorError('scan', 'The Pool could not be read to the end. Sync again.', {
+      cause: e,
+    });
   }
   return new MoorError('proof', 'The proof could not be made. Nothing was sent.', { cause: e });
 }

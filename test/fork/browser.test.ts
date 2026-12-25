@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 import { NATIVE_COIN, depositFee, robinhood, withdrawalFee } from '@moorcash/sdk';
 import * as playwright from 'playwright';
@@ -52,9 +53,10 @@ async function serve(): Promise<PreviewServer> {
         name: 'circuit-files',
         configurePreviewServer: ({ middlewares }) => {
           middlewares.use('/proving', (request, response) => {
-            const [, name, part] = /-(joinsplit\.\w+)\.(\d+)$/.exec(request.url ?? '')!;
+            const [, name, part] = /-(joinsplit\.\w+)\.gz\.(\d+)$/.exec(request.url ?? '')!;
             const at = Number(part) * PART_SIZE;
-            response.end(readFileSync(join(CIRCUIT_DIRECTORY, name!)).subarray(at, at + PART_SIZE));
+            const file = readFileSync(join(CIRCUIT_DIRECTORY, name!));
+            response.end(gzipSync(file.subarray(at, at + PART_SIZE), { level: 1 }));
           });
         },
       },

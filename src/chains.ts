@@ -24,13 +24,18 @@ export interface MoorChain {
   coin: Token;
   /** Default RPC, a public one with a request limit. */
   rpcUrl: string;
+  /**
+   * A second public RPC, asked only for the times of blocks, many at once: `rpcUrl` leaves them out of its logs and refuses
+   * that many questions. Never asked when you bring an RPC of your own.
+   */
+  blockTimesRpcUrl?: string;
   explorerUrl: string;
   pool: Address;
   /** The block the Pool was deployed in: a scan starts there. */
   poolBlock: bigint;
-  /** Blocks the scan stays behind the head, so a reorg cannot undo what it saved. About a minute. */
+  /** Blocks the scan stays behind the head, so a reorg cannot undo what it saved. */
   confirmations: bigint;
-  /** Blocks per eth_getLogs request. */
+  /** Blocks per eth_getLogs request to `rpcUrl`. Another RPC is asked for 100,000 at a time. */
   blocksPerRequest: bigint;
   tokens: readonly Token[];
   /** Uniswap's quoters, read for swap prices. */
@@ -45,12 +50,13 @@ export const robinhood: MoorChain = {
   name: 'Robinhood Chain',
   coin: { symbol: 'ETH', name: 'Ether', address: NATIVE_COIN, decimals: 18, listed: true },
   rpcUrl: 'https://rpc.mainnet.chain.robinhood.com',
+  blockTimesRpcUrl: 'https://robinhood-rpc.publicnode.com',
   explorerUrl: 'https://robin.etherscan.io',
   pool: '0x00000000333a85a114daE0eC29c4A626caEcd1bd',
   poolBlock: 144_984_531n,
-  // 64 seconds at 9.3 blocks a second.
-  confirmations: 596n,
-  blocksPerRequest: 100_000n,
+  // About a second. One sequencer orders the blocks here, and its public RPC was never seen to step back.
+  confirmations: 10n,
+  blocksPerRequest: 2_000_000n,
   tokens: [
     {
       symbol: 'USDG',

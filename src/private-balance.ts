@@ -3,8 +3,10 @@ import {
   IndexedDbStore,
   MEMO_BYTES,
   MemoryStore,
+  ScanIntegrityError,
   Scanner,
   StaleStoreError,
+  StoreConflictError,
   StoreError,
   TransactionBuilder,
   decodeAddress,
@@ -17,6 +19,7 @@ import {
   rpcEventSource,
   tokenAssetId,
   waitUntilSeen,
+  type HeaderSource,
   type PoolContext,
   type PreparedTransaction,
   type ShieldedKeys,
@@ -65,7 +68,7 @@ export interface Payment {
   /** The transaction, already mined. */
   hash: Hex;
   /**
-   * Resolves once the scan has read the payment back and what it returned can be spent again, about a minute later. Rejects
+   * Resolves once the scan has read the payment back and what it returned can be spent again, a few seconds later. Rejects
    * after `timeoutMs` (10 minutes); the payment itself stands either way.
    */
   settled(options?: { timeoutMs?: number }): Promise<void>;
@@ -77,9 +80,16 @@ export interface ScanStorage {
   readonly indexedDB: object;
 }
 
+/** How a scan asks for the Pool's blocks. */
+export interface ScanReads {
+  blocksPerRequest: bigint;
+  headers?: HeaderSource;
+}
+
 export interface PrivateBalanceParts {
   chain: MoorChain;
   client: PublicClient;
+  reads: ScanReads;
   keyRoot: Uint8Array;
   payer: Payer | undefined;
   prover: Prover | undefined;
@@ -87,7 +97,9 @@ export interface PrivateBalanceParts {
 }
 
 const SETTLE_MS = 600_000;
-const POLL_MS = 2_000;
+const POLL_MS = 1_000;
+/** Blocks with nothing in them that a scan may leave unsaved: a few hours, read again in one request. */
+const UNSAVED_BLOCKS = 100_000n;
 
 /** One account's private balance on one chain. Open it with `moor.open`. */
 export class PrivateBalance {
@@ -160,7 +172,7 @@ export class PrivateBalance {
     return encodeAddress(newPaymentAddress(this.#keys));
   }
 
-  /** Reads the Pool up to about a minute ago. Call it before reading balances or history. */
+  /** Reads the Pool up to a few seconds ago. Call it before reading balances or history. */
   async sync(): Promise<void> {
     try {
       await this.#scanner.sync();
@@ -340,8 +352,13 @@ export class PrivateBalance {
     const deadline = Date.now() + timeoutMs;
     const spends = new Set(tx.spends.map((n) => n.nullifier));
     const made = new Set<bigint>(tx.commitments);
+    let trouble: MoorError | void;
     for (;;) {
-      await this.sync();
+      // The payment is mined, so an RPC that stumbles now is no failure of it: ask again.
+      trouble = await this.sync().catch((e: unknown) => {
+        if (e instanceof MoorError && (e.code === 'offline' || e.code === 'scan')) return e;
+        throw e;
+      });
       // A deposit spends nothing, so it shows by the note it made.
       const seen =
         spends.size > 0
@@ -349,7 +366,9 @@ export class PrivateBalance {
           : this.#scanner.notes({ includeSpent: true }).some((n) => made.has(n.commitment));
       if (seen) return;
       if (Date.now() > deadline) {
-        throw new MoorError('settling', 'The scan has not read this payment back yet.');
+        throw new MoorError('settling', 'The scan has not read this payment back yet.', {
+          cause: trouble,
+        });
       }
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
@@ -459,7 +478,7 @@ function beforePaying(e: unknown): never {
 }
 
 async function openScan(
-  { chain, client, storage }: PrivateBalanceParts,
+  { chain, client, reads, storage }: PrivateBalanceParts,
   keys: ShieldedKeys,
   domain: bigint,
 ) {
@@ -467,11 +486,12 @@ async function openScan(
     const scanner = await Scanner.open({
       keys,
       domain,
-      source: rpcEventSource(client, chain.pool),
+      source: rpcEventSource(client, chain.pool, undefined, reads.headers),
       store,
       confirmations: chain.confirmations,
       startBlock: chain.poolBlock,
-      pageSize: chain.blocksPerRequest,
+      pageSize: reads.blocksPerRequest,
+      saveEvery: UNSAVED_BLOCKS,
     });
     await scanner.sync();
     return scanner;
@@ -493,7 +513,10 @@ async function openScan(
   try {
     return await attempt();
   } catch (e) {
-    if (!(e instanceof StoreError || e instanceof StaleStoreError)) throw e;
+    // Another program saved first: what it read is good, so go on from there.
+    if (e instanceof StoreConflictError) return attempt();
+    const outdated = e instanceof StaleStoreError || e instanceof ScanIntegrityError;
+    if (!outdated && !(e instanceof StoreError)) throw e;
     // Everything saved can be read from the chain again, so a damaged or outdated scan is dropped, not repaired.
     await IndexedDbStore.delete(saved);
     return attempt();

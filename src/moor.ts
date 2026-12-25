@@ -10,7 +10,7 @@ import {
 import { robinhood, type MoorChain, type Token } from './chains';
 import { keyRootOf } from './keys';
 import { readPool, type PoolState } from './pool';
-import { PrivateBalance, type ScanStorage } from './private-balance';
+import { PrivateBalance, type ScanReads, type ScanStorage } from './private-balance';
 import type { Prover } from './prover';
 import { getQuote, type Quote, type QuoteRequest } from './quote';
 import { findToken } from './tokens';
@@ -48,6 +48,9 @@ export interface Moor {
   open(options: OpenOptions): Promise<PrivateBalance>;
 }
 
+/** Blocks per eth_getLogs request to an RPC whose limit is not known. One that allows less gets the range in halves. */
+const CAUTIOUS_RANGE = 100_000n;
+
 export function createMoor({ chain = robinhood, rpcUrl = chain.rpcUrl }: MoorOptions = {}): Moor {
   const network = defineChain({
     id: chain.id,
@@ -65,6 +68,13 @@ export function createMoor({ chain = robinhood, rpcUrl = chain.rpcUrl }: MoorOpt
     chain: network,
     transport: http(rpcUrl, { batch: { batchSize: 8 }, timeout: 30_000 }),
   });
+  const reads: ScanReads =
+    rpcUrl === chain.rpcUrl
+      ? {
+          blocksPerRequest: chain.blocksPerRequest,
+          ...(chain.blockTimesRpcUrl && { headers: headersFrom(chain.blockTimesRpcUrl) }),
+        }
+      : { blocksPerRequest: CAUTIOUS_RANGE };
   return {
     chain,
     client,
@@ -76,6 +86,7 @@ export function createMoor({ chain = robinhood, rpcUrl = chain.rpcUrl }: MoorOpt
       return PrivateBalance.open({
         chain,
         client,
+        reads,
         keyRoot: keyRoot ?? (await keyRootOf(account!)),
         payer: account && createWalletClient({ account, chain: network, transport: http(rpcUrl) }),
         prover,
@@ -84,3 +95,11 @@ export function createMoor({ chain = robinhood, rpcUrl = chain.rpcUrl }: MoorOpt
     },
   };
 }
+
+/** Block headers from `url`, 50 in a request. When it does not answer, the scan asks the main RPC instead. */
+const headersFrom = (url: string): NonNullable<ScanReads['headers']> => ({
+  client: createPublicClient({
+    transport: http(url, { batch: { batchSize: 50 }, timeout: 5_000 }),
+  }),
+  atOnce: 100,
+});

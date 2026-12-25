@@ -11,7 +11,7 @@ export interface CircuitFile {
 export const CIRCUIT: CircuitFile = files.wasm;
 export const PROVING_KEY: CircuitFile = files.zkey;
 
-/** Moor's own copy. Any other host works too: the SHA-256 of both files is part of this package. */
+/** Moor's own copy. Another host can serve the same parts: the SHA-256 of both files is part of this package. */
 export const CIRCUIT_URL = 'https://moor.cash/proving';
 
 export async function isIntact(bytes: Uint8Array, { size, sha256 }: CircuitFile): Promise<boolean> {
@@ -28,18 +28,27 @@ export async function isIntact(bytes: Uint8Array, { size, sha256 }: CircuitFile)
   );
 }
 
-/** A circuit file from under `url`, where it is cut in parts of 20 MB as moor.cash serves it. */
+/** Empty when `packed` is no gzip: what it was meant to be then fails its hash. */
+const gunzip = (packed: ArrayBuffer) =>
+  new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip')))
+    .arrayBuffer()
+    .then(
+      (bytes) => new Uint8Array(bytes),
+      () => new Uint8Array(),
+    );
+
+/** A circuit file from under `url`, where it is cut in parts of 20 MB and each is gzipped, as moor.cash serves it. */
 export async function downloadCircuitFile(url: string, file: CircuitFile): Promise<Uint8Array> {
   const circuit = provingFiles(url.replace(/\/+$/, ''));
-  const { parts } = file === CIRCUIT ? circuit.wasm : circuit.zkey;
+  const { gzipped } = file === CIRCUIT ? circuit.wasm : circuit.zkey;
   const download = async (init?: RequestInit) => {
     try {
       return concat(
         await Promise.all(
-          parts.map(async (part) => {
+          gzipped.map(async (part) => {
             const response = await fetch(part, init);
             if (!response.ok) throw new Error(`${part} answered ${response.status}`);
-            return new Uint8Array(await response.arrayBuffer());
+            return gunzip(await response.arrayBuffer());
           }),
         ),
       );

@@ -28,6 +28,11 @@ export type MoorErrorCode =
   | 'interrupted'
   /** The RPC did not answer, or allows no more requests for now. Nothing was sent. */
   | 'offline'
+  /**
+   * What the RPC says of the Pool does not fit what was read before, or the saved scan could not be used. Sync again; if it
+   * stays, close the balance and open it again. Payments already sent stand.
+   */
+  | 'scan'
   | 'wrong-chain'
   /** The proof could not be made. Nothing was sent. */
   | 'proof'

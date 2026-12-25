@@ -11,7 +11,10 @@ export interface BrowserProverOptions {
    * `import '@moorcash/sdk/worker'`. Called once for each thread, with the first proof.
    */
   worker: () => Worker;
-  /** Where the circuit files are served. Default: moor.cash, 85 MB, which the browser keeps in its cache. */
+  /**
+   * Where the circuit files are served, cut and gzipped under the names moor.cash uses. Default: moor.cash, 37 MB, which the
+   * browser keeps in its cache.
+   */
   url?: string;
   /** How many workers make a proof. Default: one per core, at most 8. */
   threads?: number;

@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -26,9 +27,10 @@ vi.mock('../../interface/apps/web/proving/files.json', async () => {
 let directory: string;
 const served = (text: Record<'wasm' | 'zkey', string>) =>
   vi.fn((url: string) => {
-    const [, name, part] = /-joinsplit\.(wasm|zkey)\.(\d+)$/.exec(url)!;
+    const [, name, part] = /-joinsplit\.(wasm|zkey)\.gz\.(\d+)$/.exec(url)!;
     const at = Number(part) * 4;
-    return Promise.resolve(new Response(text[name as 'wasm' | 'zkey'].slice(at, at + 4)));
+    const bytes = gzipSync(text[name as 'wasm' | 'zkey'].slice(at, at + 4));
+    return Promise.resolve(new Response(bytes));
   });
 
 beforeEach(() => {
@@ -57,6 +59,21 @@ it('replaces a saved file that was changed', async () => {
   writeFileSync(join(directory, 'joinsplit.zkey'), 'zkey in THREE');
   await nodeProver({ directory });
   expect(readFileSync(join(directory, 'joinsplit.zkey'), 'utf8')).toBe('zkey in three');
+});
+
+it('asks once more past the cache when a part does not unpack', async () => {
+  const good = served({ wasm: 'wasm', zkey: 'zkey in three' });
+  const fetch = vi.fn((url: string, init?: RequestInit) =>
+    init?.cache === 'reload' ? good(url) : Promise.resolve(new Response('cut off')),
+  );
+  vi.stubGlobal('fetch', fetch);
+  await nodeProver({ directory });
+  expect(readFileSync(join(directory, 'joinsplit.zkey'), 'utf8')).toBe('zkey in three');
+});
+
+it('says the server is out of reach when a part does not arrive', async () => {
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 404 })));
+  await expect(nodeProver({ directory })).rejects.toMatchObject({ code: 'offline' });
 });
 
 it('refuses another file from the server, and saves nothing', async () => {

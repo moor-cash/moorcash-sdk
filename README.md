@@ -50,7 +50,7 @@ import { fileStorage, nodeProver } from '@moorcash/sdk/node';
 import { parseEther } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
-const prover = await nodeProver({ directory: './moor-circuit' }); // 85 MB, downloaded once
+const prover = await nodeProver({ directory: './moor-circuit' }); // 37 MB, downloaded once
 const storage = fileStorage('./moor.db');
 const balance = await createMoor().open({
   account: privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`),
@@ -59,7 +59,7 @@ const balance = await createMoor().open({
 });
 
 const deposit = await balance.deposit({ token: NATIVE_COIN, amount: parseEther('1') });
-await deposit.settled(); // about a minute, then the money can be spent
+await deposit.settled(); // a few seconds, then the money can be spent
 
 await balance.send({
   token: NATIVE_COIN,
@@ -140,7 +140,8 @@ privately, all you need from someone is their Moor address.
 - The more notes the Pool holds, the better each payment is hidden. `moor.pool()` tells you how many there are. In a Pool
   with few of them, a withdrawal soon after a deposit of a similar amount is easy to match.
 - Your RPC sees your IP address and what you ask for. It is also trusted for prices and for the address a token deposit
-  approves, so choose one you trust.
+  approves, so choose one you trust. When you choose none, the times of the Pool's blocks come from a second public RPC,
+  which sees your IP address too; it is asked about the same blocks for everyone.
 
 ## Work on the SDK
 
