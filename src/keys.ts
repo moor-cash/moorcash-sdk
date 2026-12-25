@@ -1,7 +1,5 @@
-import { keyRootFromSignature, keyRootTypedData, verifyKeyRootSignatures } from '@moor/shielded';
+import { KEY_ROOT_MESSAGE, keyRootFromSignature, verifyKeyRootSignature } from '@moor/shielded';
 import type { LocalAccount } from 'viem';
-
-import { robinhood } from './chains';
 
 /**
  * The secret behind an account's private balance on every chain, the same one moor.cash derives, so both open the same
@@ -11,12 +9,15 @@ import { robinhood } from './chains';
  * a site that gets it signed can take the signer's whole private balance.
  */
 export async function keyRootOf(account: LocalAccount): Promise<Uint8Array> {
-  const message = keyRootTypedData(robinhood.id);
+  const sign = () => account.signMessage({ message: KEY_ROOT_MESSAGE });
+  const signature = await sign();
+  await verifyKeyRootSignature({ address: account.address, signature });
+  const root = keyRootFromSignature(signature);
   // Twice, because a signer with random nonces would open a different, empty balance next time.
-  const signatures = [
-    await account.signTypedData(message),
-    await account.signTypedData(message),
-  ] as const;
-  await verifyKeyRootSignatures({ address: account.address, chainId: robinhood.id, signatures });
-  return keyRootFromSignature(signatures[0]);
+  const again = keyRootFromSignature(await sign());
+  if (root.some((byte, i) => byte !== again[i]))
+    throw new Error(
+      'the account gave two different signatures for the same message, so it could not open this balance again',
+    );
+  return root;
 }
