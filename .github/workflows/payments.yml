@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { where: node, files: busy payments refusals swap }
+          - { where: node, files: busy payments readme refusals swap }
           - { where: chromium, files: browser }
           - { where: firefox, files: browser }
           - { where: webkit, files: browser }

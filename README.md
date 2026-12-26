@@ -9,8 +9,11 @@ A private balance opened here is the same one the account has on moor.cash.
 ## Install
 
 ```sh
-npm install @moorcash/sdk viem
+npm install --allow-remote=root https://github.com/moor-cash/moorcash-sdk/releases/download/v0.1.0/moorcash-sdk-0.1.0.tgz viem
 ```
+
+npm 12 and later install from a web address only with that flag, or with `allow-remote=root` in the project's `.npmrc`. pnpm
+needs neither.
 
 Node 24 or later, or a current browser. Every kind of payment is tested in Node, Chromium, Firefox and WebKit, the engine
 of Safari.
@@ -61,12 +64,14 @@ const balance = await createMoor().open({
 const deposit = await balance.deposit({ token: NATIVE_COIN, amount: parseEther('1') });
 await deposit.settled(); // a few seconds, then the money can be spent
 
-await balance.send({
+const sent = await balance.send({
   token: NATIVE_COIN,
   amount: parseEther('0.2'),
   to: 'moor1…',
   memo: 'Invoice 42',
 });
+await sent.settled(); // the change is back in the balance
+
 await balance.withdraw({ token: NATIVE_COIN, amount: parseEther('0.1'), to: '0x…' });
 
 balance.close();
@@ -88,7 +93,11 @@ large payment out of many small ones first joins them, one transaction at a time
 
 ### When something goes wrong
 
-Failures are a `MoorError` with a `code`, such as `insufficient-balance`, `settling`, `price-moved` or `offline`.
+A payment that fails throws a `MoorError` with a `code`, such as `insufficient-balance`, `settling`, `price-moved` or
+`offline`. Arguments that make no sense throw a `RangeError` or a `TypeError`.
+
+A payment spends whole notes. What is left of them can be spent again only once `settled()` resolves; until then a payment
+that needs it fails with `settling`.
 
 One needs care. `unconfirmed` means the payment was sent and no answer came back, so it may still arrive. Look up `hash`
 before you pay again, or you could pay twice.
@@ -118,12 +127,14 @@ const balance = await createMoor().open({
 });
 ```
 
-The page needs no cross-origin isolation headers. A strict Content-Security-Policy has to allow `'wasm-unsafe-eval'`.
+The page needs no cross-origin isolation headers. A strict Content-Security-Policy has to allow
+`'wasm-unsafe-eval'` for scripts, your own origin for workers, and connections to `https://moor.cash` and to your RPC.
 
 ## Keys
 
 `open` derives the private balance from a signature of `account`. The SDK never writes the key or that signature to disk,
-logs it, puts it in an error or sends it anywhere. Saved scans are encrypted with a key derived from the account's.
+logs it, puts it in an error or sends it anywhere. What a saved scan holds about the balance is encrypted with a key
+derived from the account's; the Pool's public notes in it are not.
 
 To hand a private balance to a program without its public account, pass `keyRoot` from `keyRootOf(account)` instead. Those
 64 bytes can spend the whole private balance on every chain, so guard them like the private key.
@@ -146,7 +157,7 @@ privately, all you need from someone is their Moor address.
 ## Work on the SDK
 
 ```sh
-git clone --recurse-submodules <this repository>
+git clone --recurse-submodules https://github.com/moor-cash/moorcash-sdk
 pnpm install
 pnpm build:core    # compiles the prover; needs Rust through rustup
 pnpm test          # quick tests
