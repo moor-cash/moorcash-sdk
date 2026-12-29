@@ -1,8 +1,8 @@
 # Moor SDK
 
-Use a [Moor](https://moor.cash) private balance from your own program: deposit, send, withdraw and swap on Robinhood
-Chain. Proofs are made on your machine, and there is no Moor server in between. The SDK talks to the blockchain through
-the RPC you choose, and downloads the proving files once.
+Use a [Moor](https://moor.cash) private balance from your own program: deposit, send, withdraw and swap. This
+version works on Robinhood Chain, and more chains will follow. Proofs are made on your machine, and there is no Moor
+server in between. The SDK talks to the blockchain through the RPC you choose, and downloads the proving files once.
 
 A private balance opened here is the same one the account has on moor.cash.
 
