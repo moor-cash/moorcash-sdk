@@ -186,6 +186,7 @@ export class PrivateBalance {
   /** Every token held, as of the last sync. */
   balances(): Balance[] {
     const { holds } = this.#builder;
+    const now = BigInt(Math.floor(Date.now() / 1000));
     const byToken = new Map<bigint, Balance>();
     for (const { note, nullifier } of this.#scanner.notes()) {
       if (note.value === 0n) continue;
@@ -195,7 +196,8 @@ export class PrivateBalance {
         available: 0n,
       };
       held.amount += note.value;
-      if (!holds.has(nullifier)) held.available += note.value;
+      const deadline = holds.get(nullifier);
+      if (deadline === undefined || deadline < now) held.available += note.value;
       byToken.set(note.assetId, held);
     }
     return [...byToken.values()];
