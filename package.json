@@ -1,6 +1,6 @@
 {
   "name": "@moorcash/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Private balances on Moor for your own program: deposit, send, withdraw and swap, with proofs made on your machine.",
   "license": "MIT",
   "type": "module",
@@ -13,6 +13,13 @@
     "node": ">=24"
   },
   "homepage": "https://moor.cash",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/moor-cash/moorcash-sdk.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "dist",
     "CHANGELOG.md",

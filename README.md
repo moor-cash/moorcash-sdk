@@ -9,7 +9,7 @@ A private balance opened here is the same one the account has on moor.cash.
 ## Install
 
 ```sh
-npm install --allow-remote=root https://github.com/moor-cash/moorcash-sdk/releases/download/v0.1.0/moorcash-sdk-0.1.0.tgz viem
+npm install --allow-remote=root https://github.com/moor-cash/moorcash-sdk/releases/download/v0.1.1/moorcash-sdk-0.1.1.tgz viem
 ```
 
 npm 12 and later install from a web address only with that flag, or with `allow-remote=root` in the project's `.npmrc`. pnpm
