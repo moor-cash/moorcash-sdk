@@ -8,12 +8,15 @@ import {
 } from '@moor/shielded';
 import {
   BaseError,
+  ExecutionRevertedError,
   HttpRequestError,
   LimitExceededRpcError,
   RpcRequestError,
   TimeoutError,
   WaitForTransactionReceiptTimeoutError,
   decodeErrorResult,
+  encodeFunctionData,
+  erc20Abi,
   keccak256,
   type Account,
   type Address,
@@ -52,6 +55,43 @@ async function gasWithRoom(
   if (affordable >= wanted) return wanted;
   return affordable > gas ? affordable : gas;
 }
+
+/**
+ * The approvals a deposit needs, in order: the exact amount, as a rule. Some tokens, Tether among them, refuse that while
+ * an older approval is left, so that one is cleared first, unless it already covers the deposit.
+ */
+export async function approvalsFor(
+  client: PublicClient,
+  {
+    token,
+    owner,
+    spender,
+    amount,
+  }: { token: Address; owner: Address; spender: Address; amount: bigint },
+): Promise<bigint[]> {
+  const left = await client
+    .readContract({
+      address: token,
+      abi: erc20Abi,
+      functionName: 'allowance',
+      args: [owner, spender],
+    })
+    .catch((e: unknown) => {
+      if (isUnanswered(e)) throw e;
+      return 0n;
+    });
+  if (left === 0n) return [amount];
+  try {
+    await client.call({ account: owner, to: token, data: approveData(spender, amount) });
+  } catch (e) {
+    if (!finds(e, (x) => x instanceof ExecutionRevertedError)) throw e;
+    return left >= amount ? [] : [0n, amount];
+  }
+  return [amount];
+}
+
+export const approveData = (spender: Address, amount: bigint) =>
+  encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, amount] });
 
 /**
  * Signs first and sends second, so the hash is known before anything leaves this machine. A connection that drops while
@@ -97,7 +137,7 @@ export async function transact(
   return hash;
 }
 
-const finds = (e: unknown, test: (x: unknown) => boolean) =>
+export const finds = (e: unknown, test: (x: unknown) => boolean) =>
   test(e) || (e instanceof BaseError && !!e.walk(test));
 
 /**

@@ -23,7 +23,17 @@ export default async function setup({ provide }: TestProject): Promise<() => voi
   const test = createTestClient({ mode: 'anvil', transport: http(url) });
   const anvil = spawn(
     'anvil',
-    ['--fork-url', robinhood.rpcUrl, '--hardfork', 'prague', '--port', String(port), '--silent'],
+    [
+      '--fork-url',
+      robinhood.rpcUrl,
+      '--hardfork',
+      'prague',
+      '--port',
+      String(port),
+      '--prune-history',
+      '500',
+      '--silent',
+    ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
   let complaint = '';

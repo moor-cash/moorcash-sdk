@@ -20,12 +20,12 @@ import {
   tokenAssetId,
   waitUntilSeen,
   type HeaderSource,
+  type NodeLimits,
   type PoolContext,
   type PreparedTransaction,
   type ShieldedKeys,
 } from '@moor/shielded';
 import {
-  encodeFunctionData,
   erc20Abi,
   getAddress,
   isAddress,
@@ -41,7 +41,7 @@ import { MoorError } from './errors';
 import { historyOf, type HistoryEntry } from './history';
 import type { Prover } from './prover';
 import type { Quote } from './quote';
-import { asMoorError, transact, type Call, type Payer } from './submit';
+import { approvalsFor, approveData, asMoorError, transact, type Call, type Payer } from './submit';
 
 export interface TokenAmount {
   token: Address;
@@ -84,6 +84,7 @@ export interface ScanStorage {
 export interface ScanReads {
   blocksPerRequest: bigint;
   headers?: HeaderSource;
+  limits?: NodeLimits;
 }
 
 export interface PrivateBalanceParts {
@@ -336,9 +337,12 @@ export class PrivateBalance {
       if (tx.approval) {
         step('approving');
         const { token, amount } = tx.approval;
-        const args = [await depositReserve(client, tx.to, token), amount] as const;
-        const data = encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args });
-        await send({ to: token, data, value: 0n }).catch(beforePaying);
+        const spender = await depositReserve(client, tx.to, token);
+        const wanted = { token, owner: payer.account.address, spender, amount };
+        for (const approved of await approvalsFor(client, wanted))
+          await send({ to: token, data: approveData(spender, approved), value: 0n }).catch(
+            beforePaying,
+          );
       }
       step('sending');
       return await send(tx);
@@ -488,7 +492,7 @@ async function openScan(
     const scanner = await Scanner.open({
       keys,
       domain,
-      source: rpcEventSource(client, chain.pool, undefined, reads.headers),
+      source: rpcEventSource(client, chain.pool, undefined, reads.headers, reads.limits),
       store,
       confirmations: chain.confirmations,
       startBlock: chain.poolBlock,

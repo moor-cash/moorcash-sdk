@@ -1,8 +1,14 @@
-import { HttpRequestError, keccak256, type PublicClient } from 'viem';
+import {
+  CallExecutionError,
+  ExecutionRevertedError,
+  HttpRequestError,
+  keccak256,
+  type PublicClient,
+} from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MoorError } from '../../src/index';
-import { asMoorError, transact, type Payer } from '../../src/submit';
+import { approvalsFor, asMoorError, transact, type Payer } from '../../src/submit';
 
 const call = { to: `0x${'ab'.repeat(20)}`, data: '0x', value: 0n } as const;
 const dropped = () =>
@@ -29,6 +35,47 @@ function network(
   return { client: client as unknown as PublicClient, ...client };
 }
 const quiet = () => undefined;
+
+describe('the approvals of a deposit', () => {
+  const [token, owner, spender] = ['11', '22', '33'].map((b) => `0x${b.repeat(20)}` as const) as [
+    `0x${string}`,
+    `0x${string}`,
+    `0x${string}`,
+  ];
+  const wanted = { token, owner, spender, amount: 100n };
+  const reverted = () => new CallExecutionError(new ExecutionRevertedError({}), {});
+  const chain = (left: () => Promise<bigint>, approve = () => Promise.resolve({})) =>
+    ({ readContract: left, call: approve }) as unknown as PublicClient;
+  const holds = (left: bigint) => () => Promise.resolve(left);
+  const refuses = () => Promise.reject(reverted());
+
+  it.each([
+    { left: 0n, needs: [100n], why: 'the exact amount' },
+    { left: 40n, needs: [100n], why: 'the exact amount over an old one' },
+  ])('is $why', async ({ left, needs }) => {
+    expect(await approvalsFor(chain(holds(left)), wanted)).toEqual(needs);
+  });
+
+  it('clears an old approval first where the token asks for that', async () => {
+    expect(await approvalsFor(chain(holds(40n), refuses), wanted)).toEqual([0n, 100n]);
+  });
+
+  it('is none when such a token already lets the Pool take enough', async () => {
+    expect(await approvalsFor(chain(holds(100n), refuses), wanted)).toEqual([]);
+  });
+
+  it('is the exact amount for a token that does not say what is left', async () => {
+    expect(await approvalsFor(chain(refuses), wanted)).toEqual([100n]);
+  });
+
+  it('is not guessed when the network does not answer', async () => {
+    const silent = () => Promise.reject(dropped());
+    await expect(approvalsFor(chain(silent), wanted)).rejects.toBeInstanceOf(HttpRequestError);
+    await expect(approvalsFor(chain(holds(40n), silent), wanted)).rejects.toBeInstanceOf(
+      HttpRequestError,
+    );
+  });
+});
 
 describe('transact', () => {
   it.each([

@@ -9,6 +9,7 @@ import {
 
 import { robinhood, type MoorChain, type Token } from './chains';
 import { keyRootOf } from './keys';
+import { patient } from './patience';
 import { readPool, type PoolState } from './pool';
 import { PrivateBalance, type ScanReads, type ScanStorage } from './private-balance';
 import type { Prover } from './prover';
@@ -60,7 +61,7 @@ export function createMoor({ chain = robinhood, rpcUrl = chain.rpcUrl }: MoorOpt
   });
   const client: PublicClient = createPublicClient({
     chain: network,
-    transport: http(rpcUrl),
+    transport: patient(http(rpcUrl)),
     pollingInterval: 1_000,
   });
   // A quote asks about twenty pools at once, so it goes out in a few batched requests.
@@ -72,6 +73,7 @@ export function createMoor({ chain = robinhood, rpcUrl = chain.rpcUrl }: MoorOpt
     rpcUrl === chain.rpcUrl
       ? {
           blocksPerRequest: chain.blocksPerRequest,
+          limits: { logsAtOnce: 1, reservesLater: true },
           ...(chain.blockTimesRpcUrl && { headers: headersFrom(chain.blockTimesRpcUrl) }),
         }
       : { blocksPerRequest: CAUTIOUS_RANGE };
@@ -88,7 +90,9 @@ export function createMoor({ chain = robinhood, rpcUrl = chain.rpcUrl }: MoorOpt
         client,
         reads,
         keyRoot: keyRoot ?? (await keyRootOf(account!)),
-        payer: account && createWalletClient({ account, chain: network, transport: http(rpcUrl) }),
+        payer:
+          account &&
+          createWalletClient({ account, chain: network, transport: patient(http(rpcUrl)) }),
         prover,
         storage,
       });

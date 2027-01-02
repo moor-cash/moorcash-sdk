@@ -7,6 +7,8 @@
  * once no request is left, and upgrades from one version to the next. Left out: indexes, cursors and key ranges.
  */
 
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+
 /** expo-sqlite's async calls, which node:sqlite can also provide. */
 export interface SqlDatabase {
   execAsync(sql: string): Promise<void>;
@@ -29,11 +31,23 @@ const SCHEMA = `
   ) WITHOUT ROWID;
 `;
 
-/** Bytes stay a BLOB; anything else is kept as JSON text. A BLOB column does not convert either. */
+const BYTES = '$bytes';
+
+/** Bytes stay a BLOB; anything else is kept as JSON text, with the bytes in it as hex. A BLOB column converts neither. */
 const encode = (value: unknown): SqlValue =>
-  value instanceof Uint8Array ? value : JSON.stringify(value);
+  value instanceof Uint8Array
+    ? value
+    : JSON.stringify(value, (_, part: unknown) =>
+        part instanceof Uint8Array ? { [BYTES]: bytesToHex(part) } : part,
+      );
 const decode = (value: unknown): unknown =>
-  typeof value === 'string' ? JSON.parse(value) : Uint8Array.from(value as Uint8Array);
+  typeof value === 'string'
+    ? JSON.parse(value, (_, part: unknown) =>
+        typeof part === 'object' && part !== null && BYTES in part
+          ? hexToBytes(part[BYTES] as string)
+          : part,
+      )
+    : Uint8Array.from(value as Uint8Array);
 
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -217,10 +231,25 @@ class ObjectStore {
       key,
     ]);
   }
+
+  clear() {
+    return this.write('DELETE FROM idb_records WHERE db = ? AND store = ?', this.slot);
+  }
+
+  count() {
+    return this.tx.request(async (db) => {
+      const [row] = await db.getAllAsync<{ found: number }>(
+        'SELECT COUNT(*) AS found FROM idb_records WHERE db = ? AND store = ?',
+        this.slot,
+      );
+      return row?.found ?? 0;
+    });
+  }
 }
 
 class Database {
   onversionchange: Handler = null;
+  onclose: Handler = null;
   /** The upgrade in progress, the only time stores can be added or removed. */
   upgrade: Transaction | null = null;
   private closed = false;
@@ -231,6 +260,7 @@ class Database {
     readonly names: string[],
     readonly sql: SqlDatabase,
     readonly lock: <T>(work: () => Promise<T>) => Promise<T>,
+    private readonly onClosed: (db: Database) => void,
   ) {}
 
   get objectStoreNames(): readonly string[] {
@@ -268,6 +298,7 @@ class Database {
 
   close() {
     this.closed = true;
+    this.onClosed(this);
   }
 
   private upgrading() {
@@ -279,6 +310,7 @@ class Database {
 class Factory {
   /** One connection, so one transaction at a time. */
   private last: Promise<unknown>;
+  private readonly connections = new Set<Database>();
 
   constructor(private readonly sql: SqlDatabase) {
     this.last = sql.execAsync(SCHEMA);
@@ -290,6 +322,21 @@ class Factory {
     this.last = turn.catch(() => undefined);
     return turn;
   };
+
+  /** Tells every open connection that its database is about to change, so that it can let go of it. */
+  private announce(name: string) {
+    for (const db of [...this.connections])
+      if (db.name === name) db.onversionchange?.({ target: db });
+  }
+
+  async databases(): Promise<{ name: string; version: number }[]> {
+    return this.lock(() =>
+      this.sql.getAllAsync<{ name: string; version: number }>(
+        'SELECT name, version FROM idb_databases ORDER BY name',
+        [],
+      ),
+    );
+  }
 
   open(name: string, version?: number): Request<Database> {
     if (version !== undefined && !(Number.isInteger(version) && version > 0)) {
@@ -327,7 +374,10 @@ class Factory {
       stores.map((s) => s.name),
       sql,
       lock,
+      (closed) => this.connections.delete(closed),
     );
+    if (version > oldVersion) this.announce(name);
+    this.connections.add(db);
     if (version === oldVersion) return db;
 
     const upgrade = new Transaction(db, 'versionchange', null);
@@ -349,6 +399,7 @@ class Factory {
   deleteDatabase(name: string): Request<undefined> {
     const request = new Request<undefined>();
     void this.lock(async () => {
+      this.announce(name);
       await this.sql.execAsync('BEGIN IMMEDIATE');
       try {
         await this.sql.runAsync('DELETE FROM idb_records WHERE db = ?', [name]);

@@ -14,6 +14,7 @@ import {
 import { zeroAddress, type Address } from 'viem';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { fieldBytes } from '../../interface/packages/shielded/src/field-bytes';
 import { createMoor, robinhood } from '../../src/index';
 import { fileStorage } from '../../src/node';
 
@@ -75,7 +76,8 @@ async function savedScan(deadline: bigint | null): Promise<string> {
   await store.load();
   await store.apply({
     nextBlock: 2n,
-    leaves: [note.commitment],
+    leaves: fieldBytes([note.commitment]),
+    nodes: new Uint8Array(),
     notes: [note],
     spent: [],
     sent: [],
